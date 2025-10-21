@@ -1,29 +1,13 @@
 from __future__ import annotations
 
-from typing import List, Optional, Annotated
+from typing import List, Optional
 from pydantic import BaseModel, Field, ConfigDict
 import structlog
 
 from agent.models.clue import Clue
+from agent.models.time_range import TimeRange
 
 logger = structlog.get_logger(__name__)
-
-
-class TimeRange(BaseModel):
-    """时间范围，单位：秒。"""
-
-    model_config = ConfigDict(extra="forbid", validate_assignment=True)
-
-    start: Annotated[float, Field(ge=0.0)]
-    end: Annotated[float, Field(ge=0.0)]
-
-    def normalized(self) -> "TimeRange":
-        if self.start <= self.end:
-            return self
-        return TimeRange(start=self.end, end=self.start)
-
-    def contains(self, t: float) -> bool:
-        return self.start <= t <= self.end
 
 
 class RCAState(BaseModel):
