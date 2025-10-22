@@ -99,3 +99,26 @@ def parse_properties_block(text: str) -> Dict[str, str]:
         kv[k] = v
     logger.debug("parse_properties_block: 解析完成", keys=list(kv.keys()))
     return kv
+
+
+def parse_python_code_block(text: str) -> str:
+    """
+    提取文本中的第一段 ```python 或 ```py 代码块，返回内部代码字符串（去掉首尾空白）。
+    规则：
+    - 标签不区分大小写：python / py；
+    - 仅匹配第一段出现的代码块；
+    - 未找到则返回空字符串（便于 if not code 判断）。
+    """
+    import re
+
+    if not text:
+        return ""
+    # 匹配 ```python ... ``` 或 ```py ... ``` 的 fenced code block
+    m = re.search(r"```(?:python|py)\s*(.*?)```", str(text), flags=re.S | re.I)
+    if not m:
+        logger.debug("parse_python_code_block: 未找到 python 代码块")
+        return ""
+    code = m.group(1)
+    code = code.strip("\n\r ")
+    logger.debug("parse_python_code_block: 提取完成", length=len(code))
+    return code
