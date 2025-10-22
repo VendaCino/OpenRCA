@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+from datetime import datetime, timezone
+from typing import Optional, Dict
 import structlog
 
 logger = structlog.get_logger(__name__)
@@ -21,3 +23,79 @@ def get_project_root() -> str:
     else:
         logger.warn("README not found near inferred root, using parent directory 🧭", root=str(root))
     return str(root)
+
+
+def parse_time_to_ts(value: str) -> Optional[float]:
+    """
+    将时间字符串解析为 Unix 时间戳（秒）。
+    支持：
+    - 纯数字（int/float）直接返回
+    - ISO8601（datetime.fromisoformat）
+    - "YYYY-MM-DD" (UTC 00:00)
+    - "YYYY-MM-DD HH:MM" (UTC)
+    返回 None 表示无法解析。
+    """
+    v = (value or "").strip()
+    if not v:
+        return None
+    # number
+    try:
+        return float(v)
+    except ValueError:
+        pass
+    # iso8601
+    try:
+        dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        pass
+    # yyyy-mm-dd
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M"):
+        try:
+            dt = datetime.strptime(v, fmt).replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except Exception:
+            continue
+    logger.warn("failed to parse time string", value=v)
+    return None
+
+
+def parse_properties_block(text: str) -> Dict[str, str]:
+    """
+    提取并解析文本中的 ```properties 块，返回小写 key 的 kv 字典。
+    规则：
+    - 仅解析第一段匹配 ```properties ... ``` 的内容；
+    - 忽略空行与以 # 开头的注释行；
+    - 只接受 key=value 形式，key 转为小写并 strip；
+    - value 保留原样的去首尾空格；
+    - 未找到块则返回空 dict。
+    """
+    import re
+
+    if not text:
+        return {}
+    m = re.search(r"```properties\s*(.*?)```", str(text), flags=re.S | re.I)
+    if not m:
+        logger.debug("parse_properties_block: 未找到 properties 块")
+        return {}
+    block = m.group(1)
+
+    kv: Dict[str, str] = {}
+    for raw in block.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            logger.debug("parse_properties_block: 非 kv 行，已跳过", line=line)
+            continue
+        k, v = line.split("=", 1)
+        k = (k or "").strip().lower()
+        v = (v or "").strip()
+        if not k:
+            logger.debug("parse_properties_block: 空 key，已跳过", line=line)
+            continue
+        kv[k] = v
+    logger.debug("parse_properties_block: 解析完成", keys=list(kv.keys()))
+    return kv
