@@ -122,3 +122,34 @@ def parse_python_code_block(text: str) -> str:
     code = code.strip("\n\r ")
     logger.debug("parse_python_code_block: 提取完成", length=len(code))
     return code
+
+
+def parse_properties_blocks(text: str) -> list[dict[str, str]]:
+    """
+    提取文本中的所有 ```properties 块，逐块解析为小写 key 的 dict 列表。
+    - 忽略注释与空行，键值以第一个 '=' 分割。
+    - 未找到返回空列表。
+    """
+    import re
+
+    if not text:
+        return []
+    blocks = re.findall(r"```properties\s*(.*?)```", str(text), flags=re.S | re.I)
+    out: list[dict[str, str]] = []
+    for b in blocks:
+        kv: dict[str, str] = {}
+        for raw in b.splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = (k or "").strip().lower()
+            v = (v or "").strip()
+            if k:
+                kv[k] = v
+        if kv:
+            out.append(kv)
+    logger.debug("parse_properties_blocks: 解析完成", count=len(out))
+    return out
