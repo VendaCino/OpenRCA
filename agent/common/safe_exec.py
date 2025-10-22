@@ -62,11 +62,11 @@ def _exec_segment(code: str, context: Dict[str, Any], builtins_override: Optiona
     logger.debug("exec segment start", has_builtins=bool(builtins_override))
 
     output = OutputCapture()
-    exec_ctx: dict[str, Any] = {
-        "__builtins__": builtins_override if builtins_override is not None else builtins.__dict__,
-        "print": output.print,
-        **context,
-    }
+    # 先放入上下文，再覆盖 print，确保新的输出捕获器生效
+    # 从上下文复制一份，最后强制覆盖受控内置与 print
+    exec_ctx: dict[str, Any] = {**context}
+    exec_ctx["print"] = output.print
+    exec_ctx["__builtins__"] = builtins_override if builtins_override is not None else builtins.__dict__
 
     # 不做 try/except 包裹业务逻辑，除非为了将错误转换为英文文本返回（顶层调用处处理）
     exec(code, exec_ctx, exec_ctx)
@@ -89,6 +89,14 @@ def run_pre_and_code(pre_code: Optional[str], code: str, context: Optional[Dict[
 
     # 然后执行 code：受限
     logger.info("执行 code（受限）🔒")
+    # 在受限执行前，清理上下文中可能遗留的敏感模块引用，避免绕过 __import__ 限制
+    for blocked in list(_BLOCKED_IMPORTS):
+        if blocked in ctx:
+            logger.warn("清理敏感符号", name=blocked)
+            ctx.pop(blocked, None)
+    # 同时移除潜在的 __builtins__，避免覆盖受限内置
+    if "__builtins__" in ctx:
+        ctx.pop("__builtins__", None)
     out_code, ctx = _exec_segment(code, ctx, _build_restricted_builtins())
 
     # 合并输出（仅返回 code 段输出，以免泄露 pre_code 内部细节）
@@ -122,8 +130,17 @@ async def run_async_thread(pre_code: Optional[str], code: str, context: Optional
     return await asyncio.to_thread(run_pre_and_code_safe, pre_code, code, context)
 
 
+def _run_and_sanitize(pre_code: Optional[str], code: str, context: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
+    out, ctx = run_pre_and_code_safe(pre_code, code, context)
+    # 进程间返回需要可序列化，过滤不可 picklable 的对象（函数、模块等）
+    def _is_primitive(v):
+        return isinstance(v, (int, float, str, bool, type(None)))
+    safe_ctx: Dict[str, Any] = {k: v for k, v in (ctx or {}).items() if _is_primitive(v)}
+    return out, safe_ctx
+
+
 async def run_async_process(pre_code: Optional[str], code: str, context: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, Any]]:
     logger.debug("进程异步执行开始")
     loop = asyncio.get_event_loop()
     pool = get_process_pool()
-    return await loop.run_in_executor(pool, run_pre_and_code_safe, pre_code, code, context)
+    return await loop.run_in_executor(pool, _run_and_sanitize, pre_code, code, context)

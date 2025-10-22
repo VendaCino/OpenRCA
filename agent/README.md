@@ -26,6 +26,25 @@ def build_xx_tools(service..)这种格式
 先按data load service给出几个tools的builder function
 
 
+5 在agents里创建 graph.py 和 prompt_template.py
+
+prompt_template 放置一个 SYSTEM_PROMPT = r"""""这样的
+
+graph 里用langgraph创建一个创建graph的方法
+叫 create_rca_agent() -> StateGraph
+
+其有2个核心结点 Thinking 和 Query
+它们两个是两个独立的agent（分别在agents下创建rca_think_agent.py和rca_query_agent.py）
+它们文件里分别创建 create_rca_xxx_agent() -> StateGraph 方法，但不用实现
+每个文件上面定义各自agent的state，都继承RCAState
+
+在thinking和query分别 call 这两个子agent
+
+结束条件为 think_count > max_think_count(从参数里给) 或者 query_target = 'no_need_to_search'
+
+走到end_check node
+
+
 # 代码规范
 保持简洁，尽量抽象复用代码。
 可复用的代码放在common里。
