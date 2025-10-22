@@ -1,19 +1,30 @@
 from __future__ import annotations
 
+import operator
+
 import structlog
-from typing import Callable, TypedDict
+from typing import Callable, TypedDict, Annotated, List
 
 from langgraph.graph import StateGraph, END
+from pydantic import Field
 
 from agent.agents.states import RCAState
 from agent.agents.rca_think_agent import create_rca_think_agent
 from agent.agents.rca_query_agent import create_rca_query_agent
+from agent.models.clue import Clue
 
 logger = structlog.get_logger(__name__)
 
 
-class BuildParams(TypedDict, total=False):
-    max_think_count: int
+class MainState(RCAState):
+    """Thinking 子 Agent 的状态，继承自 MainState。
+    可在此扩展与思考相关的字段。
+    """
+    history_clues: Annotated[List[Clue], operator.add] = Field(
+        default_factory=list, description="收集到的线索"
+    )
+    think_count: int = 0
+    pass
 
 
 def _call_subgraph(subgraph_builder: Callable[[], StateGraph]):
@@ -21,7 +32,7 @@ def _call_subgraph(subgraph_builder: Callable[[], StateGraph]):
 
     subgraph = subgraph_builder().compile()
 
-    def node(state: RCAState) -> RCAState:
+    def node(state: MainState) -> MainState:
         logger.debug("进入子图调用", subgraph=subgraph_builder.__name__, think_count=state.think_count,
                      query_target=state.query_target)
         # 子图目前为占位壳，直接 passthrough
@@ -32,7 +43,7 @@ def _call_subgraph(subgraph_builder: Callable[[], StateGraph]):
 
 
 def _end_check_factory(max_think_count: int):
-    def node(state: RCAState) -> RCAState:
+    def node(state: MainState) -> MainState:
         logger.debug("end_check", think_count=state.think_count, max_think_count=max_think_count,
                      query_target=state.query_target)
         return state
@@ -41,7 +52,7 @@ def _end_check_factory(max_think_count: int):
 
 
 def _should_end(max_think_count: int):
-    def cond(state: RCAState) -> str:
+    def cond(state: MainState) -> str:
         if state.think_count > max_think_count:
             logger.info("达到最大思考次数，结束 ✅", think_count=state.think_count, max=max_think_count)
             return "end"
@@ -63,7 +74,7 @@ def create_rca_agent(max_think_count: int = 3) -> StateGraph:
     """
     logger.info("构建顶层 RCA 图 🧩", max_think_count=max_think_count)
 
-    graph = StateGraph(RCAState)
+    graph = StateGraph(MainState)
 
     # 节点
     graph.add_node("thinking", _call_subgraph(create_rca_think_agent))

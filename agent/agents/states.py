@@ -18,14 +18,11 @@ class RCAState(BaseModel):
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
-    clues: Annotated[List[Clue], operator.add] = Field(
-        default_factory=list, description="收集到的线索"
-    )
+    clues: List[Clue] = Field(default_factory=list, description="收集到的线索")
     max_interest: Optional[TimeRange] = Field(default=None, description="最大感兴趣范围")
     current_interest: Optional[TimeRange] = Field(default=None, description="当下感兴趣范围")
     query_target: str = Field(default="", description="搜索目标")
     new_clue_index: int = 0
-    think_count: int = 0
 
 
     def add_clue(self, clue: Clue) -> None:
