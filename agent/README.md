@@ -44,6 +44,74 @@ graph 里用langgraph创建一个创建graph的方法
 
 走到end_check node
 
+6 下面来实现 thinking agent
+修改 rca_think_agent.py 
+首先确定它的state
+class ThinkState(RCAState):
+think_note: Optional[str] = Field(default=None, description="本次思考的备注")
+next_query_start_time
+next_query_end_time
+next_query_content
+ 
+
+加一个messages: Annotated[List[AnyMessage], operator.add] 用于做为传给模型的消息
+
+node为call_model和check_response和end_process
+
+在prompt_template.py加一个DEFAULT_THINK_SYSTEM_PROMPT，让模型输出对当前线索的思考总结
+以及下一步要查询的时间范围（时间戳或者，年月日的时间UTC字符串，可能需要common 里写一个解析字符串到时间戳的工具）和查询的关键内容（字符串）
+查询以下面这种格式返回
+```properties
+# next query
+start_time=
+end_time=
+query=
+```
+
+call_model里输入messages 和 system_prompt给模型（模型由create函数参数提供）
+在 check_response 里
+检测```properties 格式是否合适
+
+如果不正确，生成human message，然后回到call model继续查询
+
+在 end_process 里，把查询条件更新到state里
+把思考总结存在think_note
+
+
+7 下面来实现 query agent
+修改 rca_query_agent.py 
+参考 rca_think_agent.py
+query agent做以下事情
+
+根据给定的
+start_time=
+end_time=
+query=
+利用工具搜索获得panda的内容，将内容整理成多条的clue
+利用code工具生成字符串文本
+让LLM生成code以
+```python
+```
+包裹
+build_data_load_tools里的工具会作为function给到code执行的上下文
+
+然后以CodeEvaluator其执行并返回文本
+
+clue可以用下面格式来导出
+```properties
+# next query
+time=
+info=
+```
+
+你来尝试实现它，你来把控node流转和prompt，保持简洁。
+
+8 在 main agent的 create函数里create那两个子agent，并使用它们。
+把thinking和query的history message都记录在main state里，用于下次调用时传递
+thinking的结果更新在main state里，然后在调用query时传递
+query的clue记录在main state里，将最新的clue list传递给thinkin agent做下一步think
+（对了，给thinkagent的prompt加一句如果不需要搜索了，写成no_need_to_search）
+
 
 # 代码规范
 保持简洁，尽量抽象复用代码。

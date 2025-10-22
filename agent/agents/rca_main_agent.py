@@ -7,36 +7,123 @@ from typing import Callable, TypedDict, Annotated, List
 
 from langgraph.graph import StateGraph, END
 from pydantic import Field
+from langchain_core.messages import AnyMessage, HumanMessage
 
 from agent.agents.states import RCAState
-from agent.agents.rca_think_agent import create_rca_think_agent
-from agent.agents.rca_query_agent import create_rca_query_agent
+from agent.agents.rca_think_agent import create_rca_think_agent, ThinkState
+from agent.agents.rca_query_agent import create_rca_query_agent, QueryState
 from agent.models.clue import Clue
 
 logger = structlog.get_logger(__name__)
 
 
 class MainState(RCAState):
-    """Thinking 子 Agent 的状态，继承自 MainState。
-    可在此扩展与思考相关的字段。
+    """主 Agent 的状态，继承自 RCAState。
+    记录子 Agent 的消息历史与思考/查询结果。
     """
-    history_clues: Annotated[List[Clue], operator.add] = Field(
-        default_factory=list, description="收集到的线索"
-    )
+    # 历史消息（累计）
+    think_messages: Annotated[List[AnyMessage], operator.add] = Field(default_factory=list)
+    query_messages: Annotated[List[AnyMessage], operator.add] = Field(default_factory=list)
+
+    # 最近一次思考产物
+    think_note: str | None = None
+    next_query_start_time: float | None = None
+    next_query_end_time: float | None = None
+    next_query_content: str | None = None
+
+    # 计数
     think_count: int = 0
-    pass
 
 
-def _call_subgraph(subgraph_builder: Callable[[], StateGraph]):
-    """返回一个节点函数：调用子图。"""
-
-    subgraph = subgraph_builder().compile()
+def _thinking_node_factory():
+    """构建 Thinking 调用节点：
+    - 使用 MainState 的 think_messages 与最新的 clues 作为上下文
+    - 调用 Thinking 子图
+    - 回写思考结果与消息历史
+    """
+    sub = create_rca_think_agent().compile()
 
     def node(state: MainState) -> MainState:
-        logger.debug("进入子图调用", subgraph=subgraph_builder.__name__, think_count=state.think_count,
-                     query_target=state.query_target)
-        # 子图目前为占位壳，直接 passthrough
-        # 如后续子图实现为可执行 graph，可调用 subgraph.invoke(state)
+        logger.debug("Thinking: 调用子图", think_count=state.think_count)
+        # 将最新线索作为提示，帮助思考。避免过长，这里仅取最近 10 条。
+        latest = state.clues[-10:]
+        if latest:
+            tips = "\n".join([f"- {c.time}: {c.info}" for c in latest])
+            hm = HumanMessage(content=(
+                "基于以下最新线索进行思考，并给出下一步查询计划：\n" + tips
+            ))
+            think_msgs = list(state.think_messages) + [hm]
+        else:
+            think_msgs = list(state.think_messages)
+
+        tstate = ThinkState(
+            clues=list(state.clues),
+            max_interest=state.max_interest,
+            current_interest=state.current_interest,
+            query_target=state.query_target,
+            messages=think_msgs,
+            think_note=state.think_note,
+            next_query_start_time=state.next_query_start_time,
+            next_query_end_time=state.next_query_end_time,
+            next_query_content=state.next_query_content,
+        )
+
+        out: ThinkState = sub.invoke(tstate)
+
+        # 回写
+        state.think_messages = list(out.messages)
+        state.think_note = out.think_note
+        state.next_query_start_time = out.next_query_start_time
+        state.next_query_end_time = out.next_query_end_time
+        state.next_query_content = out.next_query_content
+        state.current_interest = out.current_interest
+
+        # 若无需搜索，设置 query_target 以便结束
+        if (out.next_query_content or "").strip() == "no_need_to_search":
+            state.query_target = "no_need_to_search"
+        # 增加思考次数
+        state.think_count = (state.think_count or 0) + 1
+
+        logger.info("Thinking: 完成 ✅", next_query=state.next_query_content,
+                    start=state.next_query_start_time, end=state.next_query_end_time)
+        return state
+
+    return node
+
+
+def _query_node_factory():
+    """构建 Query 调用节点：
+    - 使用上一轮思考输出的 next_query_* 字段
+    - 调用 Query 子图
+    - 收集线索并回写消息历史
+    """
+    sub = create_rca_query_agent().compile()
+
+    def node(state: MainState) -> MainState:
+        logger.debug("Query: 调用子图", query=state.next_query_content)
+        qstate = QueryState(
+            start_time=state.next_query_start_time,
+            end_time=state.next_query_end_time,
+            query=state.next_query_content,
+            clues=list(state.clues),
+            max_interest=state.max_interest,
+            current_interest=state.current_interest,
+            query_target=state.query_target,
+            messages=list(state.query_messages),
+        )
+
+        out: QueryState = sub.invoke(qstate)
+
+        # 追加新线索
+        if out.clues:
+            before = len(state.clues)
+            state.clues = list(out.clues)
+            after = len(state.clues)
+            logger.info("Query: 聚合线索 ✨", added=after - before, total=after)
+
+        # 同步消息与兴趣
+        state.query_messages = list(out.messages)
+        state.current_interest = out.current_interest
         return state
 
     return node
@@ -77,8 +164,8 @@ def create_rca_agent(max_think_count: int = 3) -> StateGraph:
     graph = StateGraph(MainState)
 
     # 节点
-    graph.add_node("thinking", _call_subgraph(create_rca_think_agent))
-    graph.add_node("query", _call_subgraph(create_rca_query_agent))
+    graph.add_node("thinking", _thinking_node_factory())
+    graph.add_node("query", _query_node_factory())
     graph.add_node("end_check", _end_check_factory(max_think_count))
 
     # 流程：Thinking -> Query -> Thinking ...
