@@ -184,4 +184,7 @@ def create_rca_query_agent(model=None, system_prompt: str = DEFAULT_QUERY_SYSTEM
 
     graph.add_edge("eval_code", "end_process")
 
+    # 设置入口节点
+    graph.set_entry_point("prepare_prompt")
+
     return graph

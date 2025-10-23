@@ -35,13 +35,13 @@ class MainState(RCAState):
     think_count: int = 0
 
 
-def _thinking_node_factory():
+def _thinking_node_factory(model=None, system_prompt: str | None = None):
     """构建 Thinking 调用节点：
     - 使用 MainState 的 think_messages 与最新的 clues 作为上下文
     - 调用 Thinking 子图
     - 回写思考结果与消息历史
     """
-    sub = create_rca_think_agent().compile()
+    sub = create_rca_think_agent(model=model).compile()
 
     def node(state: MainState) -> MainState:
         logger.debug("Thinking: 调用子图", think_count=state.think_count)
@@ -91,13 +91,13 @@ def _thinking_node_factory():
     return node
 
 
-def _query_node_factory():
+def _query_node_factory(model=None, system_prompt: str | None = None):
     """构建 Query 调用节点：
     - 使用上一轮思考输出的 next_query_* 字段
     - 调用 Query 子图
     - 收集线索并回写消息历史
     """
-    sub = create_rca_query_agent().compile()
+    sub = create_rca_query_agent(model=model).compile()
 
     def node(state: MainState) -> MainState:
         logger.debug("Query: 调用子图", query=state.next_query_content)
@@ -151,7 +151,7 @@ def _should_end(max_think_count: int):
     return cond
 
 
-def create_rca_agent(max_think_count: int = 3) -> StateGraph:
+def create_rca_agent(max_think_count: int = 3, think_model=None, query_model=None) -> StateGraph:
     """创建顶层 RCA Agent 图。
 
     核心节点：
@@ -164,8 +164,8 @@ def create_rca_agent(max_think_count: int = 3) -> StateGraph:
     graph = StateGraph(MainState)
 
     # 节点
-    graph.add_node("thinking", _thinking_node_factory())
-    graph.add_node("query", _query_node_factory())
+    graph.add_node("thinking", _thinking_node_factory(model=think_model))
+    graph.add_node("query", _query_node_factory(model=query_model))
     graph.add_node("end_check", _end_check_factory(max_think_count))
 
     # 流程：Thinking -> Query -> Thinking ...
@@ -192,5 +192,8 @@ def create_rca_agent(max_think_count: int = 3) -> StateGraph:
 
     # 终结
     graph.add_edge("end_check", END)
+
+    # 设置入口节点
+    graph.set_entry_point("thinking")
 
     return graph

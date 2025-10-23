@@ -112,6 +112,11 @@ thinking的结果更新在main state里，然后在调用query时传递
 query的clue记录在main state里，将最新的clue list传递给thinkin agent做下一步think
 （对了，给thinkagent的prompt加一句如果不需要搜索了，写成no_need_to_search）
 
+9 好，现在来试着运行这个agent
+
+写一个run.py构造这个agent，并执行，LLM选用gemini-flash
+
+
 
 # 代码规范
 保持简洁，尽量抽象复用代码。
@@ -128,6 +133,7 @@ error表示不可接受的错误
 在非debug level可以用一些emoji来提升关键代码的可读性
 
 除非需要重试，不要try except
+import里 不要 try except
 
 
 

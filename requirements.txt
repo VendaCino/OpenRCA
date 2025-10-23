@@ -12,3 +12,5 @@ langchain
 langchain-core
 langchain-community
 langgraph
+langchain-google-genai
+structlog

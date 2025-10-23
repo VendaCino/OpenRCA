@@ -158,4 +158,7 @@ def create_rca_think_agent(model=None, system_prompt: str = DEFAULT_THINK_SYSTEM
         },
     )
 
+    # 设置入口节点
+    graph.set_entry_point("call_model")
+
     return graph

@@ -18,7 +18,7 @@ def get_project_root() -> str:
     here = Path(__file__).resolve()
     root = here.parents[2]
     # 兜底校验（非严格），仅用于调试输出
-    if (root / "README.md").exists():
+    if (root / "README.md").exists() and (root / ".gitignore").exists():
         logger.debug("project root inferred by path", root=str(root))
     else:
         logger.warn("README not found near inferred root, using parent directory 🧭", root=str(root))
@@ -153,3 +153,6 @@ def parse_properties_blocks(text: str) -> list[dict[str, str]]:
             out.append(kv)
     logger.debug("parse_properties_blocks: 解析完成", count=len(out))
     return out
+
+if __name__ == '__main__':
+    print(get_project_root())
