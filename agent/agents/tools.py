@@ -31,7 +31,6 @@ def build_data_load_tools(service: DataLoadService) -> Dict[str, Callable[..., A
         return service.query(name=name, start_ts=start_ts, end_ts=end_ts, limit=limit)
 
     return {
-        "data_load.load_csv": tool_load_csv,
         "data_load.list_files": tool_list_files,
         "data_load.describe": tool_describe,
         "data_load.query": tool_query,

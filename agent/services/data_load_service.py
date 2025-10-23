@@ -112,8 +112,17 @@ class DataLoadService:
 _service_singleton: Optional[DataLoadService] = None
 
 
-def get_data_load_service() -> DataLoadService:
+def get_data_load_service(*, lazy_load: bool = False, root_dir: str | None = None, cache_dir: str | None = None) -> DataLoadService:
+    """获取数据加载单例。
+    - 当 lazy_load=True 时，首次调用将创建 LazyAwareDataLoadService，并记录 root_dir 以建立索引。
+    - 后续调用将返回已创建的实例（不会重复切换实现）。
+    """
     global _service_singleton
     if _service_singleton is None:
-        _service_singleton = DataLoadService()
+        if lazy_load:
+            # 延迟导入以避免循环依赖
+            from agent.services.data_load_service_v2 import LazyAwareDataLoadService  # noqa: WPS433
+            _service_singleton = LazyAwareDataLoadService(root_dir=root_dir, cache_dir=cache_dir, lazy_load=True)
+        else:
+            _service_singleton = DataLoadService(cache_dir=cache_dir)
     return _service_singleton

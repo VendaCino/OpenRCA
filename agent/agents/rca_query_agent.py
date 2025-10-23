@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import operator
 from types import SimpleNamespace
-from typing import Optional, List, Annotated, Dict
+from typing import Optional, List, Annotated, Dict, Literal
 
 import structlog
 from pydantic import Field
@@ -14,7 +14,7 @@ from agent.agents.prompt_template import DEFAULT_QUERY_SYSTEM_PROMPT, CODE_IMPOR
 from agent.common.common_utils import parse_time_to_ts, parse_python_code_block, parse_properties_blocks
 from agent.agents.tools import build_data_load_tools
 from agent.common.safe_exec import DEFAULT_ALLOWED_IMPORTS
-from agent.services.data_load_service import get_data_load_service
+from agent.services.data_load_service import get_data_load_service, DataLoadService
 from agent.agents.code_eval import CodeEvaluator
 from agent.models.clue import Clue
 
@@ -39,11 +39,18 @@ def _prepare_prompt_node(state: QueryState) -> QueryState | Dict:
         st = state.query_range.start
         et = state.query_range.end
         q = state.query_target or ""
+        service = get_data_load_service()
+        detail_info = "# Detail Info\n"
+        for file in service.list_files():
+            service.describe(file)
+            detail_info += f"  {file} # {service.describe(file)}\n"
         content = (
-            "Given the following time window and query intent, output multiple clue properties blocks followed by one python code block.\n"
+            "Given the following time window and query intent, output python code block.\n"
             f"start_time={st}\nend_time={et}\nquery={q}\n"
-            "Remember: exactly one ```python block that prints the final Chinese summary to stdout."
-            "If you think you have enough information, you don't need to output any more code"
+            f"the files in data is {service.list_files()}\n"
+            "Remember: exactly one ```python block that prints the final Chinese summary to stdout.\n"
+            "If you think you have enough information, you don't need to output any more code\n\n"
+            f"{detail_info}"
         )
         return {"messages": [HumanMessage(content=content)]}
     return {}
@@ -77,9 +84,11 @@ def _eval_code_node(state: QueryState) -> QueryState | Dict:
     code = state.code
     code = code.replace("import data_load", "")
     out, _ctx = evaluator.eval_sync(code=code, context={"data_load": dl}, pre_code=CODE_IMPORTED)
-    state.result_text = out
-    logger.info("eval_code: 执行完成 🧪", out_preview=(out or "")[:160])
-    return {}
+    logger.info("eval_code: 执行完成 🧪", out_preview=(out or "")[:160].replace("\n", "\\n "))
+    return {
+        # "result_text": out,
+        "messages": [HumanMessage(content=f"检测代码输出，如果错误请重试，如果不需要额外信息了就不用输出code了\nCode Result:{out}")],
+    }
 
 
 def _generate_clues(state: QueryState) -> QueryState | Dict:
@@ -155,22 +164,18 @@ def create_rca_query_agent(model=None, system_prompt: str = DEFAULT_QUERY_SYSTEM
 
     # call_model -> eval or generate_clues
 
-    def _contains_code(state: QueryState) -> str:
-        return "no_code" if not state.code else "has_code"
+    def _contains_code(state: QueryState) -> Literal["generate_clues", "eval_code"]:
+        return "generate_clues" if not state.code else "eval_code"
 
-    graph.add_conditional_edges(
-        "call_model",
-        _contains_code,
-        {
-            "no_code": "generate_clues",
-            "has_code": "eval_code",
-        },
-    )
+    graph.add_conditional_edges("call_model", _contains_code,)
+
+    graph.add_edge("eval_code", "call_model")
+
     # generate_clues -> end or no clues found re run generate_clues
     def _contains_clues(state: QueryState) -> str:
         return "no_clues" if not state.clues else "has_clues"
     graph.add_conditional_edges(
-        "call_model",
+        "generate_clues",
         _contains_clues,
         {
             "no_clues": "generate_clues",
@@ -182,3 +187,7 @@ def create_rca_query_agent(model=None, system_prompt: str = DEFAULT_QUERY_SYSTEM
     graph.set_entry_point("prepare_prompt")
 
     return graph
+
+
+if __name__ == '__main__':
+    graph = create_rca_query_agent()

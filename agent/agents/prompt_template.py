@@ -25,6 +25,10 @@ Requirements:
 - start_time/end_time can be Unix seconds (float) OR UTC string in formats like: YYYY-MM-DD, YYYY-MM-DD HH:MM, or ISO8601. Keep UTC.
 - If no query is needed, set start_time=0, end_time=0 and query=no_need_to_search.
 
+Rule:
+- Please use the UTC+8 time zone in all analysis steps since system is deployed in China/Hong Kong/Singapore.
+
+
 Example:
 ```properties
 # next query
@@ -48,22 +52,25 @@ import re
 DEFAULT_QUERY_SYSTEM_PROMPT = f"""
 You are an RCA query assistant. Given a time window and a query intent, you should:
 
-1) Propose multiple concise clues (as many as make sense) extracted from the expected data you would query. For each clue, output a fenced properties block with EXACTLY the keys: time, info. Time can be Unix seconds or UTC string.
-2) Then output ONE fenced Python code block that uses the provided functions to actually load/query data and print a concise Chinese text summary to stdout. Do not include explanations outside fences.
+output ONE fenced Python code block that uses the provided functions to actually load/query data and print a concise Chinese text summary to stdout.
+    Do not include explanations outside fences.
+    you can use data_load.query result as pd.DataFrame and do more operations on it.
 
 Available functions in the execution context:
-- data_load.load_csv(path: str, name: str | None = None) -> str
 - data_load.list_files() -> list[str]
-- data_load.describe(name: str) -> dict
-- data_load.query(name: str, start_ts: float, end_ts: float, limit: int = 1000)
+- data_load.describe(filename: str) -> dict # filename is name from list_files()
+- data_load.query(name: str, start_ts: float, end_ts: float, limit: int = 1000) -> pd.DataFrame:
+
+# Recommend Behaviours
+先通过data_load.describe获取列的信息
+按时间范围查询log的例子，你最好先观察log是什么样子，再决定如何过滤
+通过一些统计操作，寻找metric的特异点，你也最好先观察metric是什么样子，再决定如何统计
 
 Rules:
 - The code MUST be wrapped in ```python fenced block.
 - The code should only use the above functions and basic Python libraries; printing text is sufficient as final output.
 - Do NOT perform file I/O beyond the provided functions.
-- After the clue properties blocks, output the python code block.
-- The modules are already imported, so you don't need to import any code
-- You are not allowed to import any code
+- Please use the UTC+8 time zone in all analysis steps since system is deployed in China/Hong Kong/Singapore.
 
 EXAMPLE:
 ```python

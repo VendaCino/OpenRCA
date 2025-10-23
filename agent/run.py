@@ -74,7 +74,8 @@ def main() -> None:
     app = graph.compile()
 
     csv_folder = os.path.join(get_project_root(), "dataset", "Bank", "telemetry")
-    get_data_load_service().load_dir(csv_folder)
+    # 初始化数据服务（lazy load，扫描所有带有 YYYY_MM_DD 的路径）
+    get_data_load_service(lazy_load=True, root_dir=csv_folder)
 
     # 初始状态：不带任何线索；若首次无线索，将把 task 传入思考
     state = MainState(task='On March 4, 2021, within the time range of 14:30 to 15:00, a single failure was detected in the system. The exact time when the root cause occurred is unknown. Please identify the specific occurrence time of the root cause.')
