@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Dict, Optional, List
+from pathlib import Path
 
 import pandas as pd
 import structlog
@@ -25,7 +26,7 @@ class DataLoadService:
         self._repo = _DataRepo(by_name={})
         logger.info("数据加载服务已初始化 ⚙️")
 
-    # 方法1：读取 csv 到内存
+    # 方法1：读取 csv 到内存（如文件名已存在则合并；列不匹配则报错）
     def load_csv(self, path: str, name: Optional[str] = None) -> str:
         df = pd.read_csv(path)
         cols = {c.lower(): c for c in df.columns}
@@ -36,7 +37,31 @@ class DataLoadService:
         real_ts_col = cols["timestamp"]
         if real_ts_col != "timestamp":
             df = df.rename(columns={real_ts_col: "timestamp"})
-        use_name = name or path.split("/")[-1]
+        use_name = name or Path(path).name
+
+        # 如果已有同名数据，则先检查列完全一致，否则报错，然后进行合并
+        if use_name in self._repo.by_name:
+            existing = self._repo.by_name[use_name]
+            # 列名顺序不要求一致，但集合需要一致
+            if set(existing.columns) != set(df.columns):
+                raise ValueError(
+                    f"Columns mismatch for '{use_name}': existing={list(existing.columns)}, incoming={list(df.columns)}"
+                )
+            merged = pd.concat([existing, df], ignore_index=True)
+            # 可选：按 timestamp 排序，保持时序一致；不去重以避免误删，留给上游处理
+            if "timestamp" in merged.columns:
+                merged = merged.sort_values(by=["timestamp"]).reset_index(drop=True)
+            self._repo.by_name[use_name] = merged
+            logger.info(
+                "合并CSV ✅",
+                name=use_name,
+                added_rows=len(df),
+                total_rows=len(merged),
+                columns=list(merged.columns),
+            )
+            return use_name
+
+        # 不存在则直接放入
         self._repo.by_name[use_name] = df
         logger.info("加载CSV ✅", name=use_name, rows=len(df), columns=list(df.columns))
         return use_name
@@ -66,6 +91,21 @@ class DataLoadService:
         out = df.loc[mask].head(limit)
         logger.debug("query result", name=name, start=s, end=e, rows=len(out))
         return out
+
+    # 辅助方法：导入指定文件夹下所有 CSV（非递归）。文件重名时会触发 load_csv 的合并/校验逻辑。
+    def load_dir(self, dir_path: str) -> List[str]:
+        p = Path(dir_path)
+        if not p.exists() or not p.is_dir():
+            raise ValueError(f"dir not found: {dir_path}")
+        loaded: List[str] = []
+        csv_files = sorted([f for f in p.iterdir() if f.is_file() and f.suffix.lower() == ".csv"])
+        if not csv_files:
+            logger.warning("目录下没有 CSV 文件", dir=dir_path)
+        for f in csv_files:
+            name = self.load_csv(str(f))
+            loaded.append(name)
+        logger.info("目录导入完成 ✅", dir=dir_path, files=len(csv_files), unique_names=len(set(loaded)))
+        return loaded
 
 
 # 单例管理
