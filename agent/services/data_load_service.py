@@ -7,6 +7,8 @@ from pathlib import Path
 import pandas as pd
 import structlog
 
+from agent.common.pandas_cache import load_csv_with_cache
+
 logger = structlog.get_logger(__name__)
 
 
@@ -22,21 +24,17 @@ class DataLoadService:
     - 约定存在列 'timestamp'（单位秒或可比较）
     """
 
-    def __init__(self) -> None:
+    def __init__(self, cache_dir : str | None = None) -> None:
         self._repo = _DataRepo(by_name={})
-        logger.info("数据加载服务已初始化 ⚙️")
+        # cache 目录，用于存放 pandas 快速读取的中间文件（pickle）
+        self.cache_dir = Path(".cache/data_load" if cache_dir is None else cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        logger.info("数据加载服务已初始化 ⚙️", cache_dir=str(self.cache_dir))
 
     # 方法1：读取 csv 到内存（如文件名已存在则合并；列不匹配则报错）
     def load_csv(self, path: str, name: Optional[str] = None) -> str:
-        df = pd.read_csv(path)
-        cols = {c.lower(): c for c in df.columns}
-        if "timestamp" not in cols:
-            # 对 LLM 的错误提示必须是英文
-            raise ValueError("CSV must contain a 'timestamp' column")
-        # 规范化列名为小写 timestamp，避免大小写差异
-        real_ts_col = cols["timestamp"]
-        if real_ts_col != "timestamp":
-            df = df.rename(columns={real_ts_col: "timestamp"})
+        # 使用带缓存的读取，加速重复加载
+        df = load_csv_with_cache(path, self.cache_dir)
         use_name = name or Path(path).name
 
         # 如果已有同名数据，则先检查列完全一致，否则报错，然后进行合并
