@@ -29,10 +29,7 @@ class MainState(RCAState):
     task: str = ""
 
     # 最近一次思考产物
-    think_note: str | None = None
-    next_query_start_time: float | None = None
-    next_query_end_time: float | None = None
-    next_query_content: str | None = None
+    history_think_note: Annotated[List[str], operator.add] = Field(default_factory=list)
 
     # 计数
     think_count: int = 0
@@ -69,14 +66,8 @@ def _thinking_node_factory(model=None, system_prompt: str | None = None):
 
         tstate = ThinkState(
             clues=list(state.clues),
-            max_interest=state.max_interest,
-            current_interest=state.current_interest,
-            query_target=state.query_target,
             messages=think_msgs,
-            think_note=state.think_note,
-            next_query_start_time=state.next_query_start_time,
-            next_query_end_time=state.next_query_end_time,
-            next_query_content=state.next_query_content,
+            think_note="",
         )
 
         out: ThinkState = sub.invoke(tstate)
@@ -84,20 +75,17 @@ def _thinking_node_factory(model=None, system_prompt: str | None = None):
 
         # 回写
         state.think_messages = list(out.messages)
-        state.think_note = out.think_note
-        state.next_query_start_time = out.next_query_start_time
-        state.next_query_end_time = out.next_query_end_time
-        state.next_query_content = out.next_query_content
-        state.current_interest = out.current_interest
+        state.history_think_note = [out.think_note]
+        state.query_range = out.query_range
+        state.query_target = out.query_target
 
         # 若无需搜索，设置 query_target 以便结束
-        if (out.next_query_content or "").strip() == "no_need_to_search":
+        if (out.query_target or "").strip() == "no_need_to_search":
             state.query_target = "no_need_to_search"
         # 增加思考次数
         state.think_count = (state.think_count or 0) + 1
 
-        logger.info("Thinking: 完成 ✅", next_query=state.next_query_content,
-                    start=state.next_query_start_time, end=state.next_query_end_time)
+        logger.info("Thinking: 完成 ✅")
         return state
 
     return node
@@ -112,15 +100,11 @@ def _query_node_factory(model=None, system_prompt: str | None = None):
     sub = create_rca_query_agent(model=model).compile()
 
     def node(state: MainState) -> MainState:
-        logger.debug("Query: 调用子图", query=state.next_query_content)
+        logger.debug("Query: 调用子图", query=state.query_target)
         qstate = QueryState(
-            start_time=state.next_query_start_time,
-            end_time=state.next_query_end_time,
-            query=state.next_query_content,
-            clues=list(state.clues),
-            max_interest=state.max_interest,
-            current_interest=state.current_interest,
+            query_range=state.query_range,
             query_target=state.query_target,
+            clues=list(state.clues),
             messages=[],
         )
 
