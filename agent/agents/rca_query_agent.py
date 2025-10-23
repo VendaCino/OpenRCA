@@ -56,14 +56,6 @@ def _call_model_factory(model, system_prompt: str):
     def node(state: QueryState) -> QueryState:
         logger.debug("call_model: 准备调用 LLM", sys_prompt_len=len(system_prompt or ""), msg_count=len(state.messages))
         msgs = [SystemMessage(content=system_prompt or DEFAULT_QUERY_SYSTEM_PROMPT)] + list(state.messages)
-        if model is None:
-            err = (
-                "Model is not provided. Please return multiple clue properties blocks and ONE fenced ```python code block as specified."
-            )
-            logger.warn("未提供模型，退回提示", error=err)
-            msgs.append(AIMessage(content=err))
-            state.messages = msgs
-            return state
         resp = model.invoke(msgs)
         text = getattr(resp, "content", None) or str(resp)
         logger.debug("call_model: 获得模型输出", length=len(text))

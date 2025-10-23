@@ -121,7 +121,7 @@ def _query_node_factory(model=None, system_prompt: str | None = None):
             max_interest=state.max_interest,
             current_interest=state.current_interest,
             query_target=state.query_target,
-            messages=list(state.query_messages),
+            messages=[],
         )
 
         out: QueryState = sub.invoke(qstate)

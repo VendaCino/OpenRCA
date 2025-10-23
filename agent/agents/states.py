@@ -24,24 +24,3 @@ class RCAState(BaseModel):
     query_target: str = Field(default="", description="搜索目标")
     new_clue_index: int = 0
 
-
-    def add_clue(self, clue: Clue) -> None:
-        self.clues.append(clue)
-        logger.debug("added clue", clue=str(clue), total=len(self.clues))
-        if self.max_interest is None:
-            tr = TimeRange(start=clue.time, end=clue.time)
-            self.max_interest = tr
-            self.current_interest = tr
-            logger.info("初始化时间范围 ⏱️", start=tr.start, end=tr.end)
-        else:
-            assert self.max_interest is not None
-            s = min(self.max_interest.start, clue.time)
-            e = max(self.max_interest.end, clue.time)
-            if s != self.max_interest.start or e != self.max_interest.end:
-                self.max_interest = TimeRange(start=s, end=e)
-                logger.info("扩展最大时间范围 ⏱️", start=s, end=e)
-
-    def set_current_interest(self, start: float, end: float) -> None:
-        tr = TimeRange(start=start, end=end).normalized()
-        self.current_interest = tr
-        logger.debug("set current interest", start=tr.start, end=tr.end)
