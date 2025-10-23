@@ -98,10 +98,12 @@ class DataLoadService:
         if not p.exists() or not p.is_dir():
             raise ValueError(f"dir not found: {dir_path}")
         loaded: List[str] = []
-        csv_files = sorted([f for f in p.iterdir() if f.is_file() and f.suffix.lower() == ".csv"])
+        csv_files = sorted(p.glob("**/*.csv"))  # 修改为深度搜索
+        logger.info(f"There are {len(csv_files)} CSV files in the directory")
         if not csv_files:
             logger.warning("目录下没有 CSV 文件", dir=dir_path)
-        for f in csv_files:
+        for idx, f in enumerate(csv_files):
+            logger.debug(f"loading CSV {idx + 1}/{len(csv_files)}: {f}")
             name = self.load_csv(str(f))
             loaded.append(name)
         logger.info("目录导入完成 ✅", dir=dir_path, files=len(csv_files), unique_names=len(set(loaded)))

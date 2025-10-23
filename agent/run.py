@@ -15,6 +15,7 @@ from langgraph.graph import StateGraph
 from agent.agents.rca_main_agent import create_rca_agent, MainState
 from agent.common.common_utils import get_project_root
 from agent.common.llm_response_saver import LLMResponseSaver
+from agent.services.data_load_service import get_data_load_service
 
 logger = structlog.get_logger(__name__)
 
@@ -71,6 +72,9 @@ def main() -> None:
         query_model=model,
     )
     app = graph.compile()
+
+    csv_folder = os.path.join(get_project_root(), "dataset", "Bank", "telemetry")
+    get_data_load_service().load_dir(csv_folder)
 
     # 初始状态：不带任何线索；若首次无线索，将把 task 传入思考
     state = MainState(task='On March 4, 2021, within the time range of 14:30 to 15:00, a single failure was detected in the system. The exact time when the root cause occurred is unknown. Please identify the specific occurrence time of the root cause.')
