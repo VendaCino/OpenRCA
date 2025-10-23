@@ -32,16 +32,6 @@ def _call_model_factory(model, system_prompt: str):
     def node(state: ThinkState) -> ThinkState:
         logger.debug("call_model: 准备调用 LLM", sys_prompt_len=len(system_prompt or ""), msg_count=len(state.messages))
         msgs = [SystemMessage(content=system_prompt or DEFAULT_THINK_SYSTEM_PROMPT)] + list(state.messages)
-        if model is None:
-            # 没有提供模型，返回错误指导
-            err = (
-                "Model is not provided. Please ensure the think agent is created with a valid ChatModel. "
-                "Output the required properties block as specified."
-            )
-            logger.warn("未提供模型，退回提示", error=err)
-            msgs.append(AIMessage(content=err))
-            state.messages = msgs
-            return state
         # 调用模型
         resp = model.invoke(msgs)
         text = getattr(resp, "content", None) or str(resp)

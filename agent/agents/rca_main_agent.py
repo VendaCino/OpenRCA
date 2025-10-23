@@ -25,6 +25,9 @@ class MainState(RCAState):
     think_messages: Annotated[List[AnyMessage], operator.add] = Field(default_factory=list)
     query_messages: Annotated[List[AnyMessage], operator.add] = Field(default_factory=list)
 
+    # 任务描述（首次无线索时用于引导思考）
+    task: str = ""
+
     # 最近一次思考产物
     think_note: str | None = None
     next_query_start_time: float | None = None
@@ -54,7 +57,15 @@ def _thinking_node_factory(model=None, system_prompt: str | None = None):
             ))
             think_msgs = list(state.think_messages) + [hm]
         else:
-            think_msgs = list(state.think_messages)
+            # 首次思考且没有任何线索时，注入 task 作为思考上下文
+            if (state.think_count or 0) == 0:
+                assert state.task, "task must have a value"
+                task_msg = HumanMessage(content=(
+                    "当前任务如下，请基于任务给出首次查询的时间范围与意图（按要求输出）：\n" + state.task
+                ))
+                think_msgs = list(state.think_messages) + [task_msg]
+            else:
+                think_msgs = list(state.think_messages)
 
         tstate = ThinkState(
             clues=list(state.clues),
@@ -69,6 +80,7 @@ def _thinking_node_factory(model=None, system_prompt: str | None = None):
         )
 
         out: ThinkState = sub.invoke(tstate)
+        out = ThinkState.model_validate(out)
 
         # 回写
         state.think_messages = list(out.messages)
@@ -113,6 +125,7 @@ def _query_node_factory(model=None, system_prompt: str | None = None):
         )
 
         out: QueryState = sub.invoke(qstate)
+        out = QueryState.model_validate(out)
 
         # 追加新线索
         if out.clues:

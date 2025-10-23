@@ -17,9 +17,11 @@ logger = structlog.get_logger(__name__)
 
 dotenv.load_dotenv(os.path.join(get_project_root(), ".env"))
 
-if os.environ.get("PROXY_ADDRESS"):
-    os.environ["HTTP_PROXY"] = os.environ["PROXY_ADDRESS"]
-    os.environ["HTTPS_PROXY"] = os.environ["PROXY_ADDRESS"]
+if proxy := os.environ.get('PROXY_ADDRESS', '').strip():
+    os.environ["http_proxy"] = proxy
+    os.environ["https_proxy"] = proxy
+    os.environ["no_proxy"] = "localhost,127.0.0.1,192.168.0.0/16"
+    logger.info(f"use proxy: {proxy}")
 
 
 def _build_gemini_chat(model_name: str):
@@ -30,15 +32,18 @@ def _build_gemini_chat(model_name: str):
     """
     llm = init_chat_model(f"google_genai:{model_name}")
     logger.info("初始化 Gemini 模型 ✨", model=model_name)
-
+    # return llm
     return LLMResponseSaver(llm, "run", os.path.join(get_project_root(), "agent", "temp"), save_response=True, use_cache=True)
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Run RCA Agent with Gemini Flash")
-    p.add_argument("--max_think_count", type=int, default=2, help="最大思考轮数")
+    p.add_argument("--max_think_count", type=int, default=30, help="最大思考轮数")
     p.add_argument(
         "--model", type=str, default="gemini-2.5-flash", help="Gemini 模型名（默认 gemini-1.5-flash）"
+    )
+    p.add_argument(
+        "--task", type=str, default="", help="整体任务描述（首次无线索时用于引导思考）"
     )
     return p
 
@@ -57,8 +62,8 @@ def main() -> None:
     )
     app = graph.compile()
 
-    # 初始状态：不带任何线索，允许思考先提出查询窗口
-    state = MainState()
+    # 初始状态：不带任何线索；若首次无线索，将把 task 传入思考
+    state = MainState(task='On March 4, 2021, within the time range of 14:30 to 15:00, a single failure was detected in the system. The exact time when the root cause occurred is unknown. Please identify the specific occurrence time of the root cause.')
 
     logger.info("启动 RCA Agent 🚀", max_think=args.max_think_count)
     out: MainState = app.invoke(state)
