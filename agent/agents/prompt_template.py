@@ -36,8 +36,16 @@ query=service error spike around noon
 严格遵守上述格式，除中文总结与 properties 块外不要输出其它内容。
 """
 
+CODE_IMPORTED = """
+import datetime
+import math
+import pandas as pd
+import numpy as np
+import re
+"""
+
 # Query Agent 的系统提示，要求输出多条线索与一段 Python 代码
-DEFAULT_QUERY_SYSTEM_PROMPT = r"""
+DEFAULT_QUERY_SYSTEM_PROMPT = f"""
 You are an RCA query assistant. Given a time window and a query intent, you should:
 
 1) Propose multiple concise clues (as many as make sense) extracted from the expected data you would query. For each clue, output a fenced properties block with EXACTLY the keys: time, info. Time can be Unix seconds or UTC string.
@@ -54,4 +62,16 @@ Rules:
 - The code should only use the above functions and basic Python libraries; printing text is sufficient as final output.
 - Do NOT perform file I/O beyond the provided functions.
 - After the clue properties blocks, output the python code block.
+- The modules are already imported, so you don't need to import any code
+- You are not allowed to import any code
+
+EXAMPLE:
+```python
+import data_load
+{CODE_IMPORTED}
+
+<your code is here>
+```
 """
+
+

@@ -84,6 +84,7 @@ class LLMResponseSaver:
         output_dir: str,
         save_response: bool = True,
         use_cache: bool = False,
+        print_message: bool = False,
     ) -> None:
         self.llm = llm
         self.test_name = test_name
@@ -91,6 +92,7 @@ class LLMResponseSaver:
         self.save_response = save_response
         self.use_cache = use_cache
         self._cache_path = os.path.join(self.output_dir, ".llm_cache.json")
+        self.print_message = print_message
         logger.debug("LLMResponseSaver initialized", output_dir=output_dir, use_cache=use_cache)
 
     # -------- cache helpers --------
@@ -104,6 +106,11 @@ class LLMResponseSaver:
         _json_save(self._cache_path, cache)
         logger.debug("cache saved", entries=len(cache))
 
+    def _print_message(self, message: BaseMessage) -> None:
+        if self.print_message:
+            message.pretty_print()
+            print("-"*30)
+
     # -------- public LLM APIs --------
     def invoke(
         self,
@@ -115,6 +122,8 @@ class LLMResponseSaver:
     ) -> AIMessage:
         key = _msg_request_fingerprint(messages)
         response: Optional[AIMessage] = None
+
+        self._print_message(messages[-1])
 
         if self.use_cache:
             cache = self._load_cache()
@@ -134,6 +143,9 @@ class LLMResponseSaver:
             logger.info("llm invoked and cached ✨")
 
         self._handle_response(response, messages)
+
+        self._print_message(response)
+
         return response
 
     async def ainvoke(
@@ -146,6 +158,8 @@ class LLMResponseSaver:
     ) -> AIMessage:
         key = _msg_request_fingerprint(messages)
         response: Optional[AIMessage] = None
+
+        self._print_message(messages[-1])
 
         if self.use_cache:
             cache = self._load_cache()
@@ -165,6 +179,9 @@ class LLMResponseSaver:
             logger.info("llm invoked and cached ✨")
 
         self._handle_response(response, messages)
+
+        self._print_message(response)
+
         return response
 
     def bind_tools(self, *args, **kwargs) -> "LLMResponseSaver":
@@ -195,14 +212,14 @@ class LLMResponseSaver:
             else:
                 self._append_text(str(response.content), response)
 
-        # 交互环境下的 pretty 打印
-        from langchain_core.utils.interactive_env import is_interactive_env
-
-        if isinstance(messages, list) and messages:
-            tail = messages[-1]
-            if isinstance(tail, (HumanMessage, ToolMessage)):
-                logger.info(tail.pretty_repr(html=is_interactive_env()))
-        logger.info(response.pretty_repr(html=is_interactive_env()))
+        # # 交互环境下的 pretty 打印
+        # from langchain_core.utils.interactive_env import is_interactive_env
+        #
+        # if isinstance(messages, list) and messages:
+        #     tail = messages[-1]
+        #     if isinstance(tail, (HumanMessage, ToolMessage)):
+        #         logger.info(tail.pretty_repr(html=is_interactive_env()))
+        # logger.info(response.pretty_repr(html=is_interactive_env()))
 
     def _append_text(self, content: str, response: Optional[BaseMessage]) -> None:
         os.makedirs(self.output_dir, exist_ok=True)

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 import os
 import argparse
 
 import dotenv
 import structlog
 from langchain.chat_models import init_chat_model
+
+from agent.common.log_utils import setup_logging
 
 from langgraph.graph import StateGraph
 
@@ -16,6 +19,8 @@ from agent.common.llm_response_saver import LLMResponseSaver
 logger = structlog.get_logger(__name__)
 
 dotenv.load_dotenv(os.path.join(get_project_root(), ".env"))
+
+setup_logging(colors=True, level=logging.DEBUG)
 
 if proxy := os.environ.get('PROXY_ADDRESS', '').strip():
     os.environ["http_proxy"] = proxy
@@ -33,7 +38,10 @@ def _build_gemini_chat(model_name: str):
     llm = init_chat_model(f"google_genai:{model_name}")
     logger.info("初始化 Gemini 模型 ✨", model=model_name)
     # return llm
-    return LLMResponseSaver(llm, "run", os.path.join(get_project_root(), "agent", "temp"), save_response=True, use_cache=True)
+    llm_with_saver = LLMResponseSaver(llm, "run", os.path.join(get_project_root(), "agent", "temp"),
+                                      save_response=True, use_cache=True, print_message=True)
+    llm_with_saver.clean_response_file()
+    return llm_with_saver
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -49,6 +57,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    # 初始化日志（彩色输出）
+    setup_logging(colors=True)
     args = build_arg_parser().parse_args()
 
     # 构建 LLM（两路子 agent 共用一个实例足够）

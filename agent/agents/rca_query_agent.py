@@ -10,7 +10,7 @@ from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, AIM
 from langgraph.graph import StateGraph
 
 from agent.agents.states import RCAState
-from agent.agents.prompt_template import DEFAULT_QUERY_SYSTEM_PROMPT
+from agent.agents.prompt_template import DEFAULT_QUERY_SYSTEM_PROMPT, CODE_IMPORTED
 from agent.common.common_utils import parse_time_to_ts, parse_python_code_block, parse_properties_blocks
 from agent.agents.tools import build_data_load_tools
 from agent.services.data_load_service import get_data_load_service
@@ -138,7 +138,7 @@ def _eval_code_node(state: QueryState) -> QueryState:
         setattr(dl, name, fn)
 
     evaluator = CodeEvaluator()
-    out, _ctx = evaluator.eval_sync(code=state.code, context={"data_load": dl}, pre_code=None)
+    out, _ctx = evaluator.eval_sync(code=state.code, context={"data_load": dl}, pre_code=CODE_IMPORTED)
     state.result_text = out
     logger.info("eval_code: 执行完成 🧪", out_preview=(out or "")[:160])
     return state
