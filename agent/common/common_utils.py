@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Optional, Dict
 import structlog
 
@@ -25,39 +25,50 @@ def get_project_root() -> str:
     return str(root)
 
 
-def parse_time_to_ts(value: str) -> Optional[float]:
+def parse_time_to_ts(value: str, time_zone = None) -> Optional[float]:
     """
     将时间字符串解析为 Unix 时间戳（秒）。
     支持：
     - 纯数字（int/float）直接返回
     - ISO8601（datetime.fromisoformat）
-    - "YYYY-MM-DD" (UTC 00:00)
-    - "YYYY-MM-DD HH:MM" (UTC)
+    - "YYYY-MM-DD" (默认按 UTC+8 的 00:00)
+    - "YYYY-MM-DD HH:MM" (默认按 UTC+8)
+    规则：
+    - 如果字符串中带显式时区（含 Z），按其时区解析；
+    - 如果不带时区，则默认按 UTC+8 解析。
     返回 None 表示无法解析。
     """
     v = (value or "").strip()
     if not v:
         return None
+
+    # 默认时区：UTC+8
+    time_zone = timezone(timedelta(hours=8)) if time_zone is None else time_zone
+
     # number
     try:
         return float(v)
     except ValueError:
         pass
+
     # iso8601
     try:
         dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            # 无时区信息，按 UTC+8 解释
+            dt = dt.replace(tzinfo=time_zone)
         return dt.timestamp()
     except Exception:
         pass
-    # yyyy-mm-dd
-    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M"):
+
+    # 常见日期时间格式（按 UTC+8 解释）
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
         try:
-            dt = datetime.strptime(v, fmt).replace(tzinfo=timezone.utc)
+            dt = datetime.strptime(v, fmt).replace(tzinfo=time_zone)
             return dt.timestamp()
         except Exception:
             continue
+
     logger.warn("failed to parse time string", value=v)
     return None
 

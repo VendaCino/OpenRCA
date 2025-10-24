@@ -77,7 +77,7 @@ def _check_response_node(state: ThinkState) -> ThinkState | Dict:
     if st is None or et is None:
         logger.warn("check_response: 时间无法解析", start=kv.get("start_time"), end=kv.get("end_time"))
         hm = HumanMessage(content=(
-            "Format error: start_time/end_time must be Unix seconds or UTC string (YYYY-MM-DD or YYYY-MM-DD HH:MM or ISO8601)."
+            "Format error: start_time/end_time must be Unix seconds or time string (YYYY-MM-DD or YYYY-MM-DD HH:MM or ISO8601). If no timezone provided, defaults to UTC+8."
         ))
         return {"messages": [hm]}
 

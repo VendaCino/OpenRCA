@@ -3,9 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
+import os
+from datetime import datetime
 
 import pandas as pd
 import structlog
+import pytz
 
 from agent.services.data_load_service import DataLoadService
 from agent.common.pandas_cache import load_csv_with_cache
@@ -26,21 +29,48 @@ class LazyAwareDataLoadService(DataLoadService):
     - 记录同名 csv 的所有路径，以及从路径解析到的 YYYY_MM_DD 日期
     - query 时，依据日期序列，读取相邻的前后 3 个文件合并后再过滤时间窗口
     - lazy 模式下的 describe 仅返回第一个文件的列名与该 csv_name 的文件数量
+
+    时区说明：
+    - 通过环境变量 ORCA_TZ 配置，默认使用 UTC+8（Asia/Shanghai）。
+    - 日期目录（YYYY_MM_DD）会被视为该时区的本地 00:00，然后转换为 Unix 秒用于邻居文件选择。
     """
 
     def __init__(self, root_dir: str | None = None, cache_dir: str | None = None, lazy_load: bool = True) -> None:
         super().__init__(cache_dir=cache_dir)
         self.lazy_load = bool(lazy_load)
         self.root_dir = Path(root_dir or ".")
+        # 时区配置，默认 UTC+8
+        tz_name = os.environ.get("ORCA_TZ", "Asia/Shanghai").strip() or "Asia/Shanghai"
+        try:
+            self.tz = pytz.timezone(tz_name)
+        except Exception:
+            logger.warn("无效时区，回退到 Asia/Shanghai", tz=tz_name)
+            self.tz = pytz.timezone("Asia/Shanghai")
         self._index = _IndexRepo(by_name={})
-        logger.info("初始化 LazyAwareDataLoadService ⚙️", lazy=self.lazy_load, root=str(self.root_dir))
+        logger.info("初始化 LazyAwareDataLoadService ⚙️", lazy=self.lazy_load, root=str(self.root_dir), tz=str(self.tz))
         if self.lazy_load:
             self._build_index()
 
     # 构建索引：扫描目录，记录所有同名 CSV 及其日期
     def _build_index(self) -> None:
         self._index.by_name = build_csv_index(self.root_dir)
-        logger.info("索引构建完成 🗂️", unique_names=len(self._index.by_name))
+        # 使用配置的时区修正日期到 epoch（目录日期视为该时区本地 00:00）
+        fixed = 0
+        for name, entries in self._index.by_name.items():
+            for ent in entries:
+                if ent.date is not None:
+                    # 将 naive 日期视为本地时区 00:00
+                    try:
+                        local_dt = self.tz.localize(datetime(ent.date.year, ent.date.month, ent.date.day, 0, 0, 0))
+                        ent.ts = int(local_dt.timestamp())
+                        fixed += 1
+                    except Exception:
+                        # 保持原值
+                        pass
+        # 重新排序，确保时间升序（None 在后）
+        for name, lst in self._index.by_name.items():
+            lst.sort(key=lambda e: (e.ts is None, e.ts if e.ts is not None else 0))
+        logger.info("索引构建完成 🗂️", unique_names=len(self._index.by_name), tz=str(self.tz), fixed=fixed)
 
     # 覆盖：加载 CSV
     def load_csv(self, path: str, name: Optional[str] = None) -> str:
