@@ -26,6 +26,8 @@ class QueryState(RCAState):
     # LLM 交互
     messages: Annotated[List[AnyMessage], operator.add] = Field(default_factory=list)
 
+    last_think_note: str = Field(description="上次的思考记录")
+
     # 代码与执行输出
     code: Optional[str] = Field(default=None, description="模型生成的 python 代码片段")
     result_text: Optional[str] = Field(default=None, description="代码执行的文本输出")
@@ -45,6 +47,7 @@ def _prepare_prompt_node(state: QueryState) -> QueryState | Dict:
             service.describe(file)
             detail_info += f"  {file} # {service.describe(file)}\n"
         content = (
+            f"{state.last_think_note}\n\n"
             "Given the following time window and query intent, output python code block.\n"
             f"start_time={st}\nend_time={et}\nquery={q}\n"
             f"the files in data is {service.list_files()}\n"

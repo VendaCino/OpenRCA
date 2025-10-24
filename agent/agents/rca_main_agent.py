@@ -106,6 +106,7 @@ def _query_node_factory(model=None, system_prompt: str | None = None):
             query_target=state.query_target,
             clues=list(state.clues),
             messages=[],
+            last_think_note=state.history_think_note[-1],
         )
 
         out: QueryState = sub.invoke(qstate)

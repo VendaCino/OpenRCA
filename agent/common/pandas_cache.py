@@ -73,7 +73,7 @@ def load_csv_with_cache(path: str, cache_dir: Path, *, normalize_timestamp: bool
     cache_path = _cache_file_for(csv_path, cache_dir, ext="pkl")
 
     if _is_cache_fresh(csv_path, cache_path):
-        logger.info("命中缓存 ✅", csv=str(csv_path), cache=str(cache_path))
+        # logger.info("命中缓存 ✅", csv=str(csv_path), cache=str(cache_path))
         df = pd.read_pickle(cache_path)
         return df
 

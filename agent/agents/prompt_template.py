@@ -28,6 +28,10 @@ Requirements:
 Rule:
 - Please use the UTC+8 time zone in all analysis steps since system is deployed in China/Hong Kong/Singapore.
 
+# Recommend Behaviours
+- 首次查询时间聚集在问题出现点的前后，但不用扩充的特别大
+- 之后没有线索再考虑扩充时间，并指定方针
+- 你的方针要尽量清晰，让后续的查找agent更聚焦
 
 Example:
 ```properties
@@ -65,19 +69,22 @@ Available functions in the execution context:
 先通过data_load.describe获取列的信息
 按时间范围查询log的例子，你最好先观察log是什么样子，再决定如何过滤
 通过一些统计操作，寻找metric的特异点，你也最好先观察metric是什么样子，再决定如何统计
+在输出中，挖掘异常的精确时间点或者时间段，用UTC+8的日期时间
 
 Rules:
 - The code MUST be wrapped in ```python fenced block.
 - The code should only use the above functions and basic Python libraries; printing text is sufficient as final output.
 - Do NOT perform file I/O beyond the provided functions.
 - Please use the UTC+8 time zone in all analysis steps since system is deployed in China/Hong Kong/Singapore.
+- Focus on precise timing, The point in time or time period in which an exception is mined
+- Execute code that focuses on factual output, not summarization
 
 EXAMPLE:
 ```python
 import data_load
 {CODE_IMPORTED}
 
-<your code is here>
+print(data_load.query("log_service.csv", 1614816000, 1614902400).head(5)) 
 ```
 """
 

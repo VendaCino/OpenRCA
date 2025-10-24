@@ -49,7 +49,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Run RCA Agent with Gemini Flash")
     p.add_argument("--max_think_count", type=int, default=30, help="最大思考轮数")
     p.add_argument(
-        "--model", type=str, default="gemini-2.5-flash", help="Gemini 模型名（默认 gemini-1.5-flash）"
+        "--model", type=str, default="gemini-2.5-pro", help="Gemini 模型名（默认 gemini-1.5-flash）"
     )
     p.add_argument(
         "--task", type=str, default="", help="整体任务描述（首次无线索时用于引导思考）"

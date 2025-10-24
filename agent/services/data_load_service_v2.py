@@ -104,7 +104,7 @@ class LazyAwareDataLoadService(DataLoadService):
         df = load_csv_with_cache(first.path, self.cache_dir)
         cols = list(df.columns)
         info = {"columns": cols, "file_count": len(entries)}
-        logger.info("describe(lazy) 📑", name=name, file_count=len(entries))
+        # logger.info("describe(lazy) 📑", name=name, file_count=len(entries))
         return info
 
     # 选择邻近窗口 [i-3, i+3]
