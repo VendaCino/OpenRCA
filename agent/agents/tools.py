@@ -22,7 +22,7 @@ def build_data_load_tools(service: DataLoadService) -> Dict[str, Callable[..., A
         logger.debug("tool.list_files")
         return service.list_files()
 
-    def tool_describe(name: str) -> dict:
+    def tool_describe(name: str):
         logger.debug("tool.describe", name=name)
         return service.describe(name)
 

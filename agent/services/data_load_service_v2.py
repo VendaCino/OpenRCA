@@ -13,6 +13,7 @@ import pytz
 from agent.services.data_load_service import DataLoadService
 from agent.common.pandas_cache import load_csv_with_cache
 from agent.common.path_utils import build_csv_index, CsvEntry
+from agent.common.schema_models import TableDesc, ColumnDesc
 
 logger = structlog.get_logger(__name__)
 
@@ -90,22 +91,23 @@ class LazyAwareDataLoadService(DataLoadService):
             return names
         return super().list_files()
 
-    # lazy 模式下的 describe：仅返回列和数量
-    def describe(self, name: str) -> dict:
+    # lazy 模式下的 describe：返回 BaseModel，包含列名与类型以及文件数量
+    def describe(self, name: str) -> TableDesc:
         if not self.lazy_load:
+            # 非 lazy 仍然复用父类，但为统一可在上层工具层处理；此处保持原样返回 dict
             return super().describe(name)
         if name not in self._index.by_name:
             raise KeyError(f"file not loaded: {name}")
         entries = self._index.by_name[name]
         if not entries:
             raise KeyError(f"no entries for: {name}")
-        # 读取第一个文件，拿列
+        # 读取第一个文件，拿列和类型
         first = entries[0]
         df = load_csv_with_cache(first.path, self.cache_dir)
-        cols = list(df.columns)
-        info = {"columns": cols, "file_count": len(entries)}
-        # logger.info("describe(lazy) 📑", name=name, file_count=len(entries))
-        return info
+        cols = [ColumnDesc(name=str(c), dtype=str(df.dtypes.get(c))) for c in df.columns]
+        model = TableDesc(columns=cols, file_count=len(entries))
+        logger.info("describe(lazy) 📑", name=name, file_count=len(entries))
+        return model
 
     # 选择邻近窗口 [i-3, i+3]
     @staticmethod

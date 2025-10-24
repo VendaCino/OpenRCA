@@ -62,30 +62,47 @@ output ONE fenced Python code block that uses the provided functions to actually
 
 Available functions in the execution context:
 - data_load.list_files() -> list[str]
-- data_load.describe(filename: str) -> dict # filename is name from list_files()
+- data_load.describe(filename: str) -> BaseModel # filename is name from list_files()
 - data_load.query(name: str, start_ts: float, end_ts: float, limit: int = 1000) -> pd.DataFrame:
 
 # Recommend Behaviours
 先通过data_load.describe获取列的信息
-按时间范围查询log的例子，你最好先观察log是什么样子，再决定如何过滤
 通过一些统计操作，寻找metric的特异点，你也最好先观察metric是什么样子，再决定如何统计
+
+尽量挖掘时间范围内的不同的异常，以及它们的时间点，所以相比直接查log的关键字，metric的统计情况更加重要
+
 在输出中，挖掘异常的精确时间点或者时间段，用UTC+8的日期时间
 
+# Important !
+关注多个组件的问题，不要只发现一个组件出错就停止！！
+
 Rules:
+- 数据里的timestamp已经是int类型了，不需要做转换。
 - The code MUST be wrapped in ```python fenced block.
 - The code should only use the above functions and basic Python libraries; printing text is sufficient as final output.
 - Do NOT perform file I/O beyond the provided functions.
 - Please use the UTC+8 time zone in all analysis steps since system is deployed in China/Hong Kong/Singapore.
 - Focus on precise timing, The point in time or time period in which an exception is mined
-- Execute code that focuses on factual output, not summarization
 
 EXAMPLE:
 ```python
 import data_load
 {CODE_IMPORTED}
 
-print(data_load.query("log_service.csv", 1614816000, 1614902400).head(5)) 
+<your code is here> 
 ```
 """
 
+
+DEFAULT_GENERATE_GLUE_PROMPT = r"""
+time can be Unix seconds (float) OR UTC string in formats like: YYYY-MM-DD, YYYY-MM-DD HH:MM, or ISO8601. Keep UTC.
+Example:
+```properties
+# next query
+time=1614816000
+clue=xxxxx
+```
+
+严格遵守上述格式，除中文总结与 properties 块外不要输出其它内容。
+"""
 
