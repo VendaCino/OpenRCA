@@ -95,6 +95,8 @@ import data_load
 
 
 DEFAULT_GENERATE_GLUE_PROMPT = r"""
+将已有的信息，转换成数条 clue 信息，用下面格式给出
+
 time can be Unix seconds (float) OR UTC string in formats like: YYYY-MM-DD, YYYY-MM-DD HH:MM, or ISO8601. Keep UTC.
 Example:
 ```properties

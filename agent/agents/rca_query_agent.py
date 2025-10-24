@@ -11,7 +11,7 @@ from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, AIM
 from langgraph.graph import StateGraph
 
 from agent.agents.states import RCAState
-from agent.agents.prompt_template import DEFAULT_QUERY_SYSTEM_PROMPT, CODE_IMPORTED
+from agent.agents.prompt_template import DEFAULT_QUERY_SYSTEM_PROMPT, CODE_IMPORTED, DEFAULT_GENERATE_GLUE_PROMPT
 from agent.common.common_utils import parse_time_to_ts, parse_python_code_block, parse_properties_blocks
 from agent.agents.tools import build_data_load_tools
 from agent.common.safe_exec import DEFAULT_ALLOWED_IMPORTS
@@ -98,37 +98,24 @@ def _generate_clues_factory(model: BaseChatModel, system_prompt: str):
     def _generate_clues(state: QueryState) -> QueryState | Dict:
         logger.debug("parse_and_prepare: 解析模型输出并准备执行上下文")
         msgs = [SystemMessage(content=system_prompt or DEFAULT_QUERY_SYSTEM_PROMPT)] + list(state.messages)
-        msgs = msgs + [HumanMessage(content="")] if state.result_text else msgs
+        msgs = msgs + [HumanMessage(content=DEFAULT_GENERATE_GLUE_PROMPT)]
         resp = model.invoke(msgs)
         text = getattr(resp, "content", None) or str(resp)
-        logger.debug("call_model: 获得模型输出", length=len(text))
+        logger.debug("_generate_clues: 获得模型输出", length=len(text))
 
+        clues = []
         # 1) 解析 clues（可能多段 properties）
         blocks = parse_properties_blocks(text)
-        added = 0
         for kv in blocks:
             if "time" in kv and "info" in kv:
                 ts = parse_time_to_ts(kv.get("time", ""))
                 if ts is not None:
-                    state.add_clue(Clue(time=float(ts), info=kv.get("info", "")))
-                    added += 1
-        logger.info("parse_and_prepare: 解析线索完成 ✨", count=added)
+                    clues.append(Clue(time=float(ts), info=kv.get("info", "")))
+        logger.info("parse_and_prepare: 解析线索完成 ✨", count=len(clues))
 
-        # 2) 提取 python 代码
-        code = parse_python_code_block(text)
-        state.code = code or None
-        if not code:
-            logger.warn("parse_and_prepare: 未找到 python 代码块，要求重试")
-            hm = HumanMessage(content=(
-                "Format error: Missing fenced ```python code block. Please provide one python block that uses the provided functions and prints final text."
-            ))
-            state.messages = state.messages + [hm]
-            return state
-
-        # 仅提示已接收代码，等待执行
-        state.result_text = None
-        state.messages = state.messages + [HumanMessage(content="Code received. Proceed to execute.")]
-        return state
+        return {
+            "clues": clues
+        }
     return _generate_clues
 
 
